@@ -159,3 +159,98 @@
 
     const starGeo = new THREE.BufferGeometry();
     const starPos = [];
+    for (let i = 0; i < 600; i++) starPos.push((Math.random()-0.5)*400, Math.random()*100+20, -Math.random()*300);
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.6 })));
+
+    // ---------- Машина ----------
+    function createCarMesh(carDef, isPlayer = false) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: carDef.color, metalness: 0.6, roughness: 0.3 });
+
+      let w = 1.8, h = 0.7, l = 4;
+      if (carDef.shape === 'hatch') { l = 3.6; h = 0.8; }
+      if (carDef.shape === 'suv') { w = 2.0; h = 0.95; l = 4.3; }
+      if (carDef.shape === 'coupe') { l = 4.1; h = 0.65; }
+      if (carDef.shape === 'sport') { w = 1.9; h = 0.55; l = 4.4; }
+      if (carDef.shape === 'muscle') { w = 2.0; h = 0.65; l = 4.6; }
+      if (carDef.shape === 'super') { w = 2.0; h = 0.5; l = 4.5; }
+      if (carDef.shape === 'hyper') { w = 2.05; h = 0.48; l = 4.8; }
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), bodyMat);
+      body.position.y = h / 2 + 0.3;
+      g.add(body);
+
+      const cabinMat = new THREE.MeshStandardMaterial({ color: 0x111822, metalness: 0.2, roughness: 0.2 });
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, h * 0.85, l * 0.48), cabinMat);
+      cabin.position.set(0, h + 0.35, -l * 0.03);
+      g.add(cabin);
+
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
+      const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.3, 16);
+      const wx = w * 0.52, wz = l * 0.32;
+      for (const [x, y, z] of [[-wx,0.35,wz],[wx,0.35,wz],[-wx,0.35,-wz],[wx,0.35,-wz]]) {
+        const wh = new THREE.Mesh(wheelGeo, wheelMat);
+        wh.rotation.z = Math.PI / 2;
+        wh.position.set(x, y, z);
+        g.add(wh);
+      }
+
+      const lightMat = new THREE.MeshBasicMaterial({ color: isPlayer ? 0xff2222 : 0xffdd55 });
+      const lightZ = isPlayer ? l / 2 + 0.02 : -l / 2 - 0.02;
+      for (const x of [-w * 0.3, w * 0.3]) {
+        const light = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.05), lightMat);
+        light.position.set(x, h * 0.85, lightZ);
+        g.add(light);
+      }
+      return g;
+    }
+
+    let playerMesh = null;
+    function buildPlayer() {
+      if (playerMesh) scene.remove(playerMesh);
+      playerMesh = createCarMesh(getCurrentCar(), true);
+      playerMesh.position.set(0, 0, 6);
+      scene.add(playerMesh);
+    }
+    buildPlayer();
+
+    // ---------- Состояние ----------
+    const state = {
+      running: false,
+      distance: 0,
+      speed: 0,
+      playerX: 0,
+      targetX: 0,
+      enemies: [],
+      bonuses: [],
+      spawnTimer: 0,
+      bonusTimer: 2,
+      roadTime: 0,
+      lives: 3,
+      invuln: 0
+    };
+
+    // ---------- Управление ----------
+    let leftHeld = false, rightHeld = false;
+    function bindHold(el, onDown, onUp) {
+      el.addEventListener('pointerdown', e => { e.preventDefault(); onDown(); });
+      el.addEventListener('pointerup', e => { e.preventDefault(); onUp(); });
+      el.addEventListener('pointercancel', onUp);
+      el.addEventListener('pointerleave', onUp);
+    }
+    bindHold(document.getElementById('btnLeft'), () => leftHeld = true, () => leftHeld = false);
+    bindHold(document.getElementById('btnRight'), () => rightHeld = true, () => rightHeld = false);
+
+    let dragging = false;
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true;
+      state.targetX = ((e.clientX / window.innerWidth) - 0.5) * ROAD_WIDTH * 0.8;
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (dragging) state.targetX = ((e.clientX / window.innerWidth) - 0.5) * ROAD_WIDTH * 0.8;
+    });
+    canvas.addEventListener('pointerup', () => dragging = false);
+    canvas.addEventListener('pointercancel', () => dragging = false);
+
+    window.addEventListener('keydown', e => {
