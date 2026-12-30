@@ -357,3 +357,107 @@
       state.speed = 60;
       state.playerX = 0;
       state.targetX = 0;
+state.spawnTimer = 0;
+      state.bonusTimer = 2;
+      state.roadTime = 0;
+      state.lives = 3;
+      state.invuln = 0;
+      for (const e of state.enemies) scene.remove(e.mesh);
+      for (const b of state.bonuses) scene.remove(b.mesh);
+      state.enemies = [];
+      state.bonuses = [];
+      if (playerMesh) playerMesh.position.x = 0;
+      overlay.classList.add('hidden');
+      lastTime = performance.now();
+    }
+
+    function gameOver() {
+      state.running = false;
+      const dist = Math.floor(state.distance);
+      if (dist > save.best) save.best = dist;
+      persist();
+      overlay.classList.remove('hidden');
+      overlay.innerHTML = `
+        <h1>💥 Игра окончена</h1>
+        <p>Дистанция: <b>${dist} м</b></p>
+        <p>Заработано: <b>${save.money} 💰</b></p>
+        <p>Рекорд: <b>${save.best} м</b></p>
+        <button class="btn" id="againBtn">ИГРАТЬ СНОВА</button>
+        <button class="btn secondary" id="menuBtn">В МЕНЮ</button>
+      `;
+      document.getElementById('againBtn').onclick = startGame;
+      document.getElementById('menuBtn').onclick = showMainMenu;
+      updateHUD();
+    }
+
+    // ---------- Логика ----------
+    let lastTime = performance.now();
+
+    function update(dt) {
+      if (!state.running) return;
+      const car = getCurrentCar();
+      const maxSpeed = car.speed;
+      state.speed = Math.min(maxSpeed, state.speed + car.accel * dt);
+      state.distance += state.speed * dt * 1.1;
+      state.roadTime += dt * state.speed;
+
+      if (leftHeld) state.targetX -= 12 * dt;
+      if (rightHeld) state.targetX += 12 * dt;
+      state.targetX = Math.max(-ROAD_WIDTH / 2 + 1.2, Math.min(ROAD_WIDTH / 2 - 1.2, state.targetX));
+      state.playerX += (state.targetX - state.playerX) * Math.min(1, 10 * dt);
+      playerMesh.position.x = state.playerX;
+      playerMesh.rotation.z = (state.targetX - state.playerX) * -0.15;
+
+      for (const lane of lanes) {
+        lane.position.z += state.speed * dt * 0.5;
+        if (lane.position.z > 12) lane.position.z -= laneCount * 8;
+      }
+
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        const x = (Math.floor(Math.random() * 4) - 1.5) * (ROAD_WIDTH / 4);
+        const enemyDef = CARS[Math.floor(Math.random() * CARS.length)];
+        const mesh = createCarMesh(enemyDef, false);
+        mesh.position.set(x, 0, -120);
+        scene.add(mesh);
+        state.enemies.push({ mesh, x });
+        state.spawnTimer = Math.max(0.4, 1.2 - (state.speed / maxSpeed) * 0.7);
+      }
+      for (const e of state.enemies) e.mesh.position.z += state.speed * dt * 0.55;
+      state.enemies = state.enemies.filter(e => {
+        if (e.mesh.position.z > 15) { scene.remove(e.mesh); return false; }
+        return true;
+      });
+
+      state.bonusTimer -= dt;
+      if (state.bonusTimer <= 0) {
+        const x = (Math.random() - 0.5) * (ROAD_WIDTH - 2);
+        const coin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.4, 0.4, 0.15, 16),
+          new THREE.MeshStandardMaterial({ color: 0xf1c40f, metalness: 0.8, roughness: 0.2 })
+        );
+        coin.rotation.x = Math.PI / 2;
+        coin.position.set(x, 1, -110);
+        scene.add(coin);
+        state.bonuses.push({ mesh: coin });
+        state.bonusTimer = 1.5 + Math.random() * 2;
+      }
+      for (const b of state.bonuses) b.mesh.position.z += state.speed * dt * 0.55;
+      state.bonuses = state.bonuses.filter(b => {
+        if (Math.abs(b.mesh.position.z - playerMesh.position.z) < 1.6 &&
+            Math.abs(b.mesh.position.x - playerMesh.position.x) < 1.4) {
+          save.money += 100;
+          persist();
+          scene.remove(b.mesh);
+          return false;
+        }
+        if (b.mesh.position.z > 15) { scene.remove(b.mesh); return false; }
+        return true;
+      });
+
+      if (state.invuln > 0) {
+        state.invuln -= dt;
+        playerMesh.visible = Math.floor(state.invuln * 10) % 2 === 0;
+      } else {
+        playerMesh.visible = true;
+      }
