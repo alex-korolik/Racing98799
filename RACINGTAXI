@@ -73,3 +73,89 @@
       osc.start();
       osc.stop(audioCtx.currentTime + duration);
     }
+// ---------- Машины ----------
+    const CARS = [
+      { id: 'classic',  name: 'Классика',   price: 0,      color: 0x888888, speed: 120, accel: 18, shape: 'box' },
+      { id: 'taxi',     name: 'Такси',      price: 2000,   color: 0xffcc00, speed: 140, accel: 20, shape: 'box' },
+      { id: 'hatch',    name: 'Хэтчбек',    price: 4000,   color: 0x2ecc71, speed: 150, accel: 22, shape: 'hatch' },
+      { id: 'sedan',    name: 'Седан',      price: 7000,   color: 0x3498db, speed: 160, accel: 24, shape: 'sedan' },
+      { id: 'suv',      name: 'Внедорожник',price: 11000,  color: 0x8e44ad, speed: 165, accel: 22, shape: 'suv' },
+      { id: 'coupe',    name: 'Купе',       price: 16000,  color: 0xe67e22, speed: 180, accel: 28, shape: 'coupe' },
+      { id: 'sport',    name: 'Спорткар',   price: 24000,  color: 0xe74c3c, speed: 200, accel: 32, shape: 'sport' },
+      { id: 'muscle',   name: 'Маслкар',    price: 35000,  color: 0x16a085, speed: 210, accel: 34, shape: 'muscle' },
+      { id: 'super',    name: 'Суперкар',   price: 50000,  color: 0xf1c40f, speed: 230, accel: 38, shape: 'super' },
+      { id: 'hyper',    name: 'Гиперкар',   price: 80000,  color: 0xffffff, speed: 260, accel: 44, shape: 'hyper' }
+    ];
+
+    // ---------- Сохранение ----------
+    let save = { money: 0, owned: ['classic'], current: 'classic', best: 0 };
+    try {
+      const raw = localStorage.getItem('turbo_taxi_save');
+      if (raw) save = Object.assign(save, JSON.parse(raw));
+    } catch (e) {}
+    function persist() {
+      try { localStorage.setItem('turbo_taxi_save', JSON.stringify(save)); } catch (e) {}
+    }
+    function getCurrentCar() {
+      return CARS.find(c => c.id === save.current) || CARS[0];
+    }
+
+    // ---------- Сцена ----------
+    const canvas = document.getElementById('game');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0b18);
+    scene.fog = new THREE.Fog(0x0b0b18, 40, 180);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 500);
+    camera.position.set(0, 4.2, 8.5);
+    camera.lookAt(0, 1.2, -10);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    scene.add(new THREE.HemisphereLight(0x8899ff, 0x111122, 1.2));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(5, 10, 5);
+    scene.add(dirLight);
+
+    // ---------- Дорога ----------
+    const ROAD_WIDTH = 12;
+    const ROAD_LENGTH = 300;
+    const road = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_LENGTH),
+      new THREE.MeshStandardMaterial({ color: 0x222228, roughness: 0.9 })
+    );
+    road.rotation.x = -Math.PI / 2;
+    road.position.z = -ROAD_LENGTH / 2 + 10;
+    scene.add(road);
+
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x0f1f2f, roughness: 1 });
+    for (const side of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(20, ROAD_LENGTH), sideMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(side * (ROAD_WIDTH / 2 + 10), -0.05, -ROAD_LENGTH / 2 + 10);
+      scene.add(m);
+    }
+
+    const lanes = [];
+    const laneGeo = new THREE.PlaneGeometry(0.25, 3);
+    const laneMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const laneCount = 40;
+    for (let i = 0; i < laneCount; i++) {
+      const x = (i % 3 - 1) * (ROAD_WIDTH / 4);
+      const m = new THREE.Mesh(laneGeo, laneMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.01, -i * 8 + 10);
+      scene.add(m);
+      lanes.push(m);
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = [];
