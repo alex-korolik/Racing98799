@@ -254,3 +254,106 @@
     canvas.addEventListener('pointercancel', () => dragging = false);
 
     window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'a') leftHeld = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') rightHeld = true;
+    });
+    window.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') leftHeld = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') rightHeld = false;
+    });
+
+    // ---------- HUD ----------
+    function updateHUD() {
+      document.getElementById('money').textContent = save.money;
+      document.getElementById('dist').textContent = Math.floor(state.distance);
+      document.getElementById('lives').textContent = state.lives;
+    }
+
+    // ---------- UI ----------
+    const overlay = document.getElementById('overlay');
+
+    function showMainMenu() {
+      state.running = false;
+      overlay.classList.remove('hidden');
+      overlay.innerHTML = `
+        <h1>🏁 Turbo Taxi 3D</h1>
+        <p>Зарабатывай на маршруте и покупай новые машины!</p>
+        <p>Рекорд: <b>${save.best} м</b> · Деньги: <b>${save.money} 💰</b></p>
+        <button class="btn" id="playBtn">ИГРАТЬ</button>
+        <button class="btn secondary" id="garageBtn">ГАРАЖ</button>
+        <button class="btn secondary" id="adminBtn">📊 СТАТИСТИКА</button>
+      `;
+      document.getElementById('playBtn').onclick = () => { initAudio(); startGame(); };
+      document.getElementById('garageBtn').onclick = showGarage;
+      document.getElementById('adminBtn').onclick = showStats;
+      updateHUD();
+    }
+
+    function showStats() {
+      const launches = parseInt(localStorage.getItem('turbo_launches') || '0', 10);
+      overlay.innerHTML = `
+        <h1>📊 Статистика (локально)</h1>
+        <p>Запусков на этом устройстве: <b>${launches}</b></p>
+        <p>Рекорд: <b>${save.best} м</b></p>
+        <p>Куплено машин: <b>${save.owned.length}</b> из ${CARS.length}</p>
+        <p style="font-size:12px;opacity:0.6">Для общей статистики по всем пользователям нужен бэкенд</p>
+        <button class="btn secondary" id="backBtn">НАЗАД</button>
+      `;
+      document.getElementById('backBtn').onclick = showMainMenu;
+    }
+
+    function showGarage() {
+      overlay.classList.remove('hidden');
+      let html = `<h1>🏠 Гараж</h1><p>Деньги: <b>${save.money} 💰</b></p><div class="garage">`;
+      for (const c of CARS) {
+        const owned = save.owned.includes(c.id);
+        const selected = save.current === c.id;
+        html += `
+          <div class="car-item ${selected ? 'selected' : ''}">
+            <div>
+              <div class="name">${c.name}</div>
+              <div class="stats">Скорость: ${c.speed} · Ускорение: ${c.accel}</div>
+            </div>
+            ${owned
+              ? `<button class="${selected ? 'owned' : ''}" data-select="${c.id}">${selected ? 'Выбрана' : 'Выбрать'}</button>`
+              : `<button class="buy" data-buy="${c.id}">${c.price} 💰</button>`
+            }
+          </div>`;
+      }
+      html += `</div><button class="btn secondary" id="backBtn">НАЗАД</button>`;
+      overlay.innerHTML = html;
+
+      overlay.querySelectorAll('[data-select]').forEach(btn => {
+        btn.onclick = () => {
+          save.current = btn.dataset.select;
+          persist();
+          buildPlayer();
+          showGarage();
+          updateHUD();
+        };
+      });
+      overlay.querySelectorAll('[data-buy]').forEach(btn => {
+        btn.onclick = () => {
+          const car = CARS.find(c => c.id === btn.dataset.buy);
+          if (save.money >= car.price) {
+            save.money -= car.price;
+            save.owned.push(car.id);
+            save.current = car.id;
+            persist();
+            buildPlayer();
+            showGarage();
+            updateHUD();
+          } else {
+            alert('Недостаточно денег!');
+          }
+        };
+      });
+      document.getElementById('backBtn').onclick = showMainMenu;
+    }
+
+    function startGame() {
+      state.running = true;
+      state.distance = 0;
+      state.speed = 60;
+      state.playerX = 0;
+      state.targetX = 0;
